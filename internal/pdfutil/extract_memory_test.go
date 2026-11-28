@@ -3,11 +3,10 @@ package pdfutil
 import (
 	"bytes"
 	"context"
-	"image"
-	"image/draw"
-	"image/png"
+	"errors"
 	"os"
 	"os/exec"
+	"time"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -65,8 +64,8 @@ var _ = Describe("ExtractText in memory", func() {
 		expectNoTempFiles(tmp)
 	})
 
-	It("OCRs without temp files", func() {
-		requireTools("pdfinfo", "pdftocairo", "tesseract")
+	It("OCRs a digital PDF with LiteParse without temp files", func() {
+		requireTools("lit")
 		tmp := tempDirAssertion()
 
 		text, err := ExtractText(ctx, copyOfFakePDF(), "", ExtractionMethodOCR)
@@ -76,30 +75,39 @@ var _ = Describe("ExtractText in memory", func() {
 		expectNoTempFiles(tmp)
 	})
 
-	It("splits tall pages into strips in memory", func() {
-		requireTools("pdftocairo", "tesseract")
+	It("OCRs a scanned statement into one line per transaction", func() {
+		requireTools("lit")
+		tmp := tempDirAssertion()
 
-		pagePNG, err := renderPagePNG(ctx, copyOfFakePDF(), 1)
+		scanned, err := os.ReadFile("testdata/scan_statement.pdf")
 		Expect(err).NotTo(HaveOccurred())
 
-		img, err := png.Decode(bytes.NewReader(pagePNG))
+		text, err := ExtractText(ctx, scanned, "", ExtractionMethodOCR)
 		Expect(err).NotTo(HaveOccurred())
-		bounds := img.Bounds()
+		Expect(text).To(ContainSubstring("Statement Date 04 Jun 2026"))
+		// The rows must stay on one line each: the hsbccredit parser matches a
+		// whole transaction with one regex, so column-per-line OCR would drop it.
+		Expect(text).To(MatchRegexp(`(?m)^17 MAY\s+17 MAY\s+PAYMENT - RECEIVED\s+259\.00CR$`))
+		Expect(text).To(MatchRegexp(`(?m)^06 MAY\s+05 MAY\s+AP Online Retail\s+8\.00$`))
 
-		// Stack the page three times: taller than maxStripHeight, so ocrPNG
-		// must take the strip path and still terminate.
-		tall := image.NewRGBA(image.Rect(0, 0, bounds.Dx(), bounds.Dy()*3))
-		for i := 0; i < 3; i++ {
-			draw.Draw(tall, image.Rect(0, bounds.Dy()*i, bounds.Dx(), bounds.Dy()*(i+1)), img, bounds.Min, draw.Src)
-		}
-		Expect(tall.Bounds().Dy()).To(BeNumerically(">", maxStripHeight))
+		expectNoTempFiles(tmp)
+	})
 
-		var buf bytes.Buffer
-		Expect(png.Encode(&buf, tall)).To(Succeed())
+	It("returns an error when the lit CLI is missing", func() {
+		GinkgoT().Setenv("PATH", GinkgoT().TempDir())
 
-		text, err := ocrPNG(ctx, buf.Bytes())
-		Expect(err).NotTo(HaveOccurred())
-		Expect(text).To(ContainSubstring("12345"))
+		_, err := ExtractText(ctx, copyOfFakePDF(), "", ExtractionMethodOCR)
+		Expect(err).To(MatchError(ContainSubstring("lit parse")))
+	})
+
+	It("wraps an expired OCR run without losing the deadline", func() {
+		requireTools("lit")
+		expired, cancel := context.WithTimeout(ctx, time.Nanosecond)
+		defer cancel()
+
+		_, err := ExtractText(expired, copyOfFakePDF(), "", ExtractionMethodOCR)
+		Expect(err).To(MatchError(ContainSubstring("lit parse timeout")))
+		Expect(errors.Is(err, context.DeadlineExceeded)).To(BeTrue())
 	})
 })
 

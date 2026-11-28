@@ -72,7 +72,7 @@ Providers are statically compiled into the binary and always active; configurati
 | | |
 |---|---|
 | **Provider name** | `hsbccredit` |
-| **File formats** | PDF only (image-based, OCR via tesseract + gosseract) |
+| **File formats** | PDF only (image-based, OCR via LiteParse + OCRia-nano-1) |
 | **Credit detection** | Amount suffixed with `CR` (e.g., `259.00CR` = payment received) |
 | **Debit detection** | Plain positive amount (e.g., `8.50` = purchase) |
 | **Date format** | `DD MMM` (year inferred from statement header; cross-year boundary handled) |
@@ -230,6 +230,13 @@ ginkgo run ./...
 
 Each package has its own test suite covering success paths, failure paths, and edge cases (empty inputs, missing fields, boundary conditions).
 
+The OCR specs run LiteParse's `lit` CLI with the OCRia-nano-1 backend and skip when it is not installed. To run them locally:
+
+```bash
+pip install liteparse
+lit models pull ocria-nano
+```
+
 ---
 
 ## Tech Stack
@@ -239,6 +246,6 @@ Each package has its own test suite covering success paths, failure paths, and e
 | **Language** | Go 1.27 |
 | **Web framework** | [Fuego](https://github.com/go-fuego/fuego) |
 | **Testing** | Ginkgo v2, Gomega, httptest |
-| **PDF extraction** | ledongthuc/pdf (digital), pdftotext (text extraction), tesseract + gosseract (OCR fallback) |
+| **PDF extraction** | ledongthuc/pdf (digital), pdftotext (text extraction), LiteParse `lit parse` with the OCRia-nano-1 backend (OCR fallback) |
 | **PDF decryption** | pdfcpu |
-| **PDF rendering** | poppler-utils (pdftoppm) |
+| **PDF rendering** | LiteParse renders OCR pages itself; poppler-utils supplies pdftotext |
