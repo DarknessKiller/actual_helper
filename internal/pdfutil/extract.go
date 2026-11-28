@@ -4,12 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"image"
-	"image/png"
-	"log/slog"
 	"os/exec"
-	"regexp"
-	"strconv"
 	"time"
 
 	"github.com/ledongthuc/pdf"
@@ -125,139 +120,9 @@ func extractWithPdftotext(ctx context.Context, data []byte) (string, error) {
 	return out.String(), nil
 }
 
-const maxStripHeight = 4000
-const stripOverlap = 200
-
-var pagesRe = regexp.MustCompile(`(?m)^Pages:\s+(\d+)`)
-
 func extractWithOCR(ctx context.Context, data []byte) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeoutOCR)
 	defer cancel()
 
-	// Page count via pdfinfo (cheap, poppler) so we render one page at a time
-	// instead of all at once — keeps peak memory to a single page's PNG.
-	pageCount, err := pdfPageCount(ctx, data)
-	if err != nil {
-		return "", fmt.Errorf("get page count: %w", err)
-	}
-
-	var text string
-	for page := 1; page <= pageCount; page++ {
-		if ctx.Err() != nil {
-			return "", ctx.Err()
-		}
-
-		// Render only this page. The PNG stays in memory and is dropped
-		// before the next page — peak memory is one page, not the document.
-		pagePNG, err := renderPagePNG(ctx, data, page)
-		if err != nil {
-			if ctx.Err() != nil {
-				return "", ctx.Err()
-			}
-			slog.Warn("pdftocairo page failed, skipping", "page", page, "error", err)
-			continue
-		}
-
-		pageText, err := ocrPNG(ctx, pagePNG)
-		if err != nil {
-			slog.Warn("ocr page skipped", "page", page, "error", err)
-			continue
-		}
-		slog.Debug("ocr page extracted", "page", page, "chars", len(pageText))
-		text += pageText + "\n"
-	}
-
-	return text, nil
-}
-
-// pdfPageCount returns the number of pages in a PDF via the pdfinfo CLI
-// (poppler-utils, present in the Docker runtime image), reading the PDF from stdin.
-func pdfPageCount(ctx context.Context, data []byte) (int, error) {
-	cmd := exec.CommandContext(ctx, "pdfinfo", "-")
-	cmd.Stdin = bytes.NewReader(data)
-	out, err := cmd.Output()
-	if err != nil {
-		return 0, fmt.Errorf("pdfinfo: %w", err)
-	}
-
-	match := pagesRe.FindSubmatch(out)
-	if match == nil {
-		return 0, fmt.Errorf("page count not found in pdfinfo output")
-	}
-
-	return strconv.Atoi(string(match[1]))
-}
-
-// renderPagePNG renders one page with pdftocairo, reading the PDF from stdin
-// and writing the PNG to stdout (pdftoppm cannot write to stdout; pdftocairo can).
-func renderPagePNG(ctx context.Context, data []byte, page int) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, "pdftocairo", "-png", "-r", "200",
-		"-f", strconv.Itoa(page), "-l", strconv.Itoa(page), "-singlefile",
-		"-", "-")
-	cmd.Stdin = bytes.NewReader(data)
-	var out, errOut bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &errOut
-	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("pdftocairo: %w: %s", err, errOut.String())
-	}
-	if out.Len() == 0 {
-		return nil, fmt.Errorf("pdftocairo produced no image")
-	}
-
-	return out.Bytes(), nil
-}
-
-// ocrPNG OCRs one page image, splitting pages taller than maxStripHeight into
-// overlapping strips first. Strips are cropped in Go (stdlib image/png), so no
-// ImageMagick and no temp files.
-func ocrPNG(ctx context.Context, pagePNG []byte) (string, error) {
-	img, err := png.Decode(bytes.NewReader(pagePNG))
-	if err != nil {
-		return "", fmt.Errorf("decode page image: %w", err)
-	}
-
-	bounds := img.Bounds()
-	if bounds.Dy() <= maxStripHeight {
-		return ocrImage(ctx, pagePNG)
-	}
-
-	sub, ok := img.(interface {
-		SubImage(r image.Rectangle) image.Image
-	})
-	if !ok {
-		return "", fmt.Errorf("decode page image: unsupported image type %T", img)
-	}
-
-	var text string
-	for y := bounds.Min.Y; y < bounds.Max.Y; {
-		if ctx.Err() != nil {
-			return text, ctx.Err()
-		}
-
-		stripHeight := maxStripHeight
-		if y+stripHeight > bounds.Max.Y {
-			stripHeight = bounds.Max.Y - y
-		}
-
-		strip := sub.SubImage(image.Rect(bounds.Min.X, y, bounds.Max.X, y+stripHeight))
-		var buf bytes.Buffer
-		if err := png.Encode(&buf, strip); err != nil {
-			return "", fmt.Errorf("encode strip: %w", err)
-		}
-
-		stripText, err := ocrImage(ctx, buf.Bytes())
-		if err != nil {
-			slog.Warn("ocr strip skipped", "error", err)
-		} else {
-			text += stripText + "\n"
-		}
-
-		if y+stripHeight >= bounds.Max.Y {
-			break
-		}
-		y += maxStripHeight - stripOverlap
-	}
-
-	return text, nil
+	return ocrPDF(ctx, data)
 }

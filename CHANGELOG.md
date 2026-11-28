@@ -6,6 +6,12 @@ Releases before 0.8.0 are documented in [GitHub Releases](https://github.com/Dar
 
 ## [Unreleased]
 
+### Changed
+
+- OCR now runs LiteParse's `lit parse` with the [OCRia-nano-1](https://huggingface.co/llamaindex/OCRia-nano-1) backend instead of tesseract: the detector, per-line script router and recognizers OCR scanned `hsbccredit` statements and merge the result with the PDF text layer in one pass.
+  - `pdfutil` hands the whole PDF to `lit` on stdin and reads text from stdout, so page counting (`pdfinfo`), page rendering (`pdftocairo`) and the tall-page strip splitting are gone.
+  - The runtime image moves from alpine to `python:3.13-slim` for the `lit` pip wheel and pulls the `ocria-nano` model package at build time; tesseract is no longer installed.
+
 ## [0.10.0] - 2026-11-02
 
 ### Changed

@@ -185,9 +185,11 @@ Use:
 * Gomega
 * httptest
 
-### OCR via tesseract CLI subprocess
+### OCR via LiteParse (`lit`) subprocess
 
-OCR (`hsbccredit`) shells out to the `tesseract` CLI via `exec.CommandContext`, not a CGO binding. This makes OCR cleanly cancellable on context timeout (no stuck-forever, no leaked C memory). The project builds with `CGO_ENABLED=0` — no tesseract dev headers needed for compilation. The runtime image must have `tesseract-ocr` + language data installed (see Dockerfile runtime stage).
+OCR (`hsbccredit`) shells out to LiteParse's `lit parse` CLI via `exec.CommandContext`, pointed at the OCRia-nano-1 backend (`--ocr-backend ocria-nano`). LiteParse takes the whole PDF on stdin: it renders pages, runs the OCRia detector, script router and recognizers, merges the result with the PDF text layer, and writes text to stdout. Nothing touches disk, and the subprocess is cleanly cancellable on context timeout (no stuck-forever, no leaked C memory). The project builds with `CGO_ENABLED=0` — the model files are ONNX data, not a Go binding. The runtime image must have the `lit` CLI plus the `ocria-nano` model package pulled (`lit models pull ocria-nano`, see Dockerfile runtime stage).
+
+Page rendering, PDF page counting and the old tall-page strip splitting are gone: LiteParse does all of that itself, so `pdfutil` only carries the CLI call (`internal/pdfutil/ocr.go`). Local runs and the OCR specs need `pip install liteparse` and `lit models pull ocria-nano`; the specs skip when `lit` is absent.
 
 ### Data Privacy
 
