@@ -14,7 +14,9 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 COPY --from=frontend-builder /app/dist frontend/dist
-RUN CGO_ENABLED=0 GOOS=linux go build -tags embed -trimpath \
+# GOAMD64=v2 targets SSE4.2 + POPCNT, which every x86-64 CPU since ~2009 has;
+# the default v1 baseline leaves those instructions unused.
+RUN CGO_ENABLED=0 GOOS=linux GOAMD64=v2 go build -tags embed -trimpath \
     -ldflags="-s -w -X actual_helper/internal/config.Version=${VERSION:-$(git describe --tags --always --dirty)}" \
     -o actual_helper ./cmd/app
 
