@@ -6,6 +6,8 @@ Releases before 0.8.0 are documented in [GitHub Releases](https://github.com/Dar
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-11-28
+
 ### Changed
 
 - OCR now runs LiteParse's `lit parse` with the [OCRia-nano-1](https://huggingface.co/llamaindex/OCRia-nano-1) backend instead of tesseract: the detector, per-line script router and recognizers OCR scanned `hsbccredit` statements and merge the result with the PDF text layer in one pass.
