@@ -32,13 +32,18 @@ answer in this report; dispatch no further subagents.
 
 1. Read AGENTS.md and CODING_STANDARDS.md.
 2. Read the change: `git diff <base>` for tracked files, each untracked file in full.
-3. Account for every changed line against every CODING_STANDARDS.md section — errors,
-   logging, layers, HTTP handlers, config and sessions, tests, synthetic test data — and
-   against the AGENTS.md architecture and conventions. A line is either compliant or a
-   finding with `file:line`.
-4. Run every command in the Verify block at the end of CODING_STANDARDS.md and record
+3. Account for every changed line against every CODING_STANDARDS.md section — Go style,
+   errors, logging, layers, helpers and ownership, HTTP handlers, config and sessions,
+   tests, synthetic test data — and against the AGENTS.md architecture and conventions. A
+   line is either compliant or a finding with `file:line`.
+4. For test changes and the final check evidence, flag any gap in production-boundary
+   coverage (the test crosses the real boundary, not a mirror of internals), regression
+   sensitivity (reverting the fix fails the test), failure attribution (the assertion names
+   the broken behaviour), bypass authorization (no test-only path skips a production
+   check), or disclosure (fixtures and reports hold synthetic data only).
+5. Run every command in the Verify block at the end of CODING_STANDARDS.md and record
    each result with its failing output.
-5. Scan fixtures and docs for real personal data (command scans the repo; a hit outside
+6. Scan fixtures and docs for real personal data (command scans the repo; a hit outside
    the change is a note, inside is a blocker):
    rg -n '\b\d{12,}\b' --glob '*_test.go' --glob '*.csv' --glob '**/testdata/**'
    Every hit is a placeholder from the table in CODING_STANDARDS.md; a real value is a blocker.

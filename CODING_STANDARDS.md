@@ -3,6 +3,14 @@
 Repo-specific rules, derived from the code that already exists here. `AGENTS.md`
 points to this file; the verify block at the end is what CI runs.
 
+## Go style
+
+- Follow the Uber Go style guide. Keep code concise and testable.
+- Write changed Go code without bitwise operations (`&`, `|`, `^`, `&^`, `<<`, `>>`;
+  address-of `&` is not a bitwise operation). Use explicit comparisons, named
+  standard-library constants, or an existing helper instead. For optional sort orders,
+  compare only present values. A new bitwise operation is a review blocker.
+
 ## Errors: return them, or log them with `slog`
 
 Applies to every `.go` file, test files included.
@@ -58,6 +66,31 @@ Applies to every `.go` file, test files included.
 
 New behaviour goes in the lowest layer that can express it; handlers stay thin.
 
+## Helpers and ownership
+
+Before adding or materially changing a production helper, search the current package, the
+standard library, and the narrow shared owner marked in the table below. Reuse a semantic
+match; record what was searched in the handoff when a helper is added or changed.
+
+| Behaviour | Narrow shared owner |
+|---|---|
+| Date parsing and formatting | `internal/dateutil` |
+| Provider-shared card/account extraction | `internal/providers/cardutil` |
+| Output model and masking | `internal/models` |
+| Environment defaults and parsing | `internal/config` |
+| HTTP request/response behaviour | `internal/handlers` |
+| Provider payloads, value types, parser fields | `internal/providers/<provider>` |
+| Client-facing error mapping | `internal/handlers` (`fuego` errors); export a sentinel only when another package tests it |
+
+- Generic or reusable behaviour belongs in its narrow owner even with one caller. Endpoint
+  responses, business rules, and stateful behaviour stay in the module that owns them.
+- Keep trivial nil checks and pointer defaults inline at the domain read site. A nil-to-zero
+  conversion alone does not justify a helper, and changed production code gains no private
+  generic dereference shortcut such as `stringValue(*string) string`.
+- Test an extracted contract and compile or test every affected caller.
+- Preserve public errors, provider payloads, and config/session serialization unless the
+  task changes them.
+
 ## HTTP handlers
 
 - Read the body once, cap it, and answer before writing a header you cannot take back.
@@ -83,6 +116,12 @@ New behaviour goes in the lowest layer that can express it; handlers stay thin.
 - Handler tests use `httptest` against `fuego.NewServer()` and `s.Mux.ServeHTTP`
   (`internal/handlers/convert_test.go`).
 - Benchmarks live in `*_bench_test.go` and abort with `b.Fatal(err)`, never `_`.
+- Use `moq` only in a package that already uses it; reuse an existing mock or fake before
+  adding one (`internal/services/convert_test.go` has the provider fake). No package here
+  uses `moq` today.
+- Run focused tests for changed packages: `go test ./internal/<pkg>`. When the sandbox
+  blocks the default cache, use the repo-root cache:
+  `GOCACHE=$PWD/.gocache go test ./internal/<pkg>`.
 - Every branch that returns an error gets a spec. Test data is synthetic: see
   [Test data is synthetic](#test-data-is-synthetic).
 
@@ -110,6 +149,19 @@ string literal. Copy the shapes (`RM34.00`, `20260101`, `TNGD0000`), never the v
 - Before adding a fixture, read every long digit run:
   `rg -n '\b\d{12,}\b' --glob '*_test.go' --glob '*.csv'`. Each hit has to be a placeholder
   from the table above, like `1234 5678 9012 3456` or `111111222222`.
+
+## Change verification
+
+Apply `.agents/skills/change-verification/SKILL.md` after every change, including the
+regression tests and final check evidence. The verifier reports these as actionable
+findings:
+
+- Production-boundary coverage: the test drives the real handler, service, or provider
+  boundary, not a mirror of internals.
+- Regression sensitivity: reverting the fix makes the test fail.
+- Failure attribution: the assertion names the broken behaviour, not just "an error".
+- Bypass authorization: no test-only path skips a production check.
+- Disclosure: fixtures and reports contain synthetic data only.
 
 ## Verify
 

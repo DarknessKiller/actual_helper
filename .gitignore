@@ -18,3 +18,4 @@ frontend/node_modules/
 .worktrees/
 hlb.test
 .axi-hashline/
+.gocache/

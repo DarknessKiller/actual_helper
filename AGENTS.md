@@ -2,8 +2,8 @@
 
 ## Default routine
 
-1. Read `CODING_STANDARDS.md` before changing a `.go` file. It holds this repo's error,
-   logging, layer and test rules.
+1. Read `CODING_STANDARDS.md` before changing a `.go` file. It holds this repo's Go style,
+   error, logging, layer, helper ownership and test rules.
 2. Locate the code with CodeGraph when `.codegraph/` exists; run `codegraph init` at the
    repo root when it is missing.
 3. Change the smallest thing that satisfies the task: return every error or log it with
@@ -261,7 +261,8 @@ For each task provide:
 2. Files modified
 3. Tests added
 4. Test results
-5. Follow-up recommendations
+5. For a new or changed helper, the package, standard-library and shared-owner search result
+6. Follow-up recommendations
 
 <!-- CODEGRAPH_START -->
 ## CodeGraph
