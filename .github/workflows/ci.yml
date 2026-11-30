@@ -8,6 +8,10 @@ on:
       - 'go.mod'
       - 'go.sum'
       - '.golangci.yml'
+      - 'frontend/**'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - '.github/workflows/**'
   pull_request:
     branches: [main]
     paths:
@@ -15,6 +19,10 @@ on:
       - 'go.mod'
       - 'go.sum'
       - '.golangci.yml'
+      - 'frontend/**'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - '.github/workflows/**'
 
 permissions:
   contents: read
@@ -49,3 +57,23 @@ jobs:
 
       - name: Test
         run: CGO_ENABLED=0 go test ./...
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Build
+        run: npm run build

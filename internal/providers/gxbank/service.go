@@ -42,7 +42,7 @@ func (p *GXBankProvider) Name() string {
 }
 
 func (p *GXBankProvider) ParseCSV(_ context.Context, _ io.Reader) ([]models.ActualBudgetReport, error) {
-	return nil, errors.New("not supported for gxbank provider")
+	return nil, providers.UnsupportedFormat("gxbank")
 }
 
 func (p *GXBankProvider) ParsePDFText(ctx context.Context, text string) ([]models.ActualBudgetReport, error) {

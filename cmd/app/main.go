@@ -15,11 +15,16 @@ import (
 	"actual_helper/internal/services"
 	"io/fs"
 	"log"
+	"log/slog"
+	"os"
 
 	"github.com/go-fuego/fuego"
 )
 
 func main() {
+	if os.Getenv("LOG_LEVEL") == "debug" {
+		slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug})))
+	}
 	factories := map[string]bootstrap.ProviderFactory{
 		"tng":        tngprov.New,
 		"ryt":        rytprov.New,
@@ -37,10 +42,12 @@ func main() {
 	handlers.RegisterConvertRoutes(server, handler)
 
 	configHandler := handlers.NewConfigHandler(loader, env)
-	handlers.RegisterConfigRoutes(server.Mux, configHandler)
+	handlers.RegisterConfigRoutes(server.Mux, ratelimit.Middleware(configHandler))
 
 	dist, err := fs.Sub(frontend.FS, "dist")
-	if err != nil {
+	// embed.FS does not implement fs.SubFS, so fs.Sub never fails even when
+	// the embedded stub has no dist/; stat the directory to detect that case.
+	if _, statErr := fs.Stat(frontend.FS, "dist"); err != nil || statErr != nil {
 		dist = nil
 	}
 	handlers.RegisterFrontendRoutes(server.Mux, dist)

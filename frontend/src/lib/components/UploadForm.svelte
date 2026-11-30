@@ -1,5 +1,5 @@
 <script>
-  import { convertFile } from "$lib/api.js";
+  import { convertFile, responseError } from "$lib/api.js";
   import { addConversion } from "$lib/stores/history.js";
   import { fly, fade } from "svelte/transition";
 
@@ -59,8 +59,7 @@
       const response = await convertFile(provider, file, password);
 
       if (!response.ok) {
-        const errText = await response.text().catch(() => "Conversion failed");
-        throw new Error(errText);
+        throw await responseError(response, "Conversion failed");
       }
 
       const blob = await response.blob();
@@ -75,7 +74,8 @@
       URL.revokeObjectURL(url);
 
       const newHistory = addConversion({
-        id: crypto.randomUUID(),
+        // randomUUID is secure-context only; plain-HTTP LAN deploys lack it.
+        id: crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`,
         provider,
         filename: file.name,
         timestamp: new Date().toISOString(),
@@ -153,8 +153,12 @@
       role="button"
       tabindex="0"
       onkeydown={(e) => {
-        if (e.key === "Enter" || e.key === " ")
+        // Keys from nested controls bubble here; only handle the dropzone.
+        if (e.target !== e.currentTarget) return;
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
           document.getElementById("file-upload")?.click();
+        }
       }}
     >
       {#if file}
@@ -164,16 +168,6 @@
             <p class="font-medium truncate tracking-tight">{file.name}</p>
             <p class="text-sm copy-dim">{(file.size / 1024).toFixed(1)} KB</p>
           </div>
-          <button
-            class="btn-ghost-apple h-9 w-9 px-0"
-            aria-label="Remove file"
-            onclick={(e) => {
-              e.stopPropagation();
-              file = null;
-              if (fileInput) fileInput.value = "";
-            }}
-            disabled={status === "uploading"}>✕</button
-          >
         </div>
       {:else}
         <div class="flex flex-col items-center gap-3 text-center copy">
@@ -198,11 +192,26 @@
         </div>
       {/if}
     </div>
+
+    {#if file}
+      <div class="flex justify-end mt-2">
+        <button
+          class="btn-ghost-apple h-9 px-3 text-sm"
+          onclick={() => {
+            file = null;
+            if (fileInput) fileInput.value = "";
+          }}
+          disabled={status === "uploading"}>Remove file</button
+        >
+      </div>
+    {/if}
   </div>
 
   {#if file && isPDF(file)}
     <div class="mb-5" in:fly={{ y: 6, duration: 200 }}>
-      <div class="field-label mb-2">PDF password <span class="copy-dim">(optional)</span></div>
+      <label class="field-label mb-2" for="pdf-password"
+        >PDF password <span class="copy-dim">(optional)</span></label
+      >
       <input
         id="pdf-password"
         type="password"
@@ -217,7 +226,7 @@
   <button
     class="btn-apple w-full"
     class:opacity-50={!provider || !file || status === "uploading"}
-    disabled={status === "uploading"}
+    disabled={!provider || !file || status === "uploading"}
     onclick={handleSubmit}
   >
     {#if status === "uploading"}

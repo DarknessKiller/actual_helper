@@ -2,11 +2,19 @@ package pdfutil_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
 	"actual_helper/internal/pdfutil"
 )
+
+func TestExtractText_DecryptFailure(t *testing.T) {
+	_, err := pdfutil.ExtractText(context.Background(), []byte("not a pdf"), "secret", pdfutil.ExtractionMethodDigital)
+	if !errors.Is(err, pdfutil.ErrDecrypt) {
+		t.Fatalf("err = %v, want ErrDecrypt", err)
+	}
+}
 
 func TestExtractText_ContextTimeout(t *testing.T) {
 	fakePDF := []byte("%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\n%%EOF")

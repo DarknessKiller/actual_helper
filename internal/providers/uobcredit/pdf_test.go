@@ -39,6 +39,19 @@ var _ = Describe("ParsePDFText", func() {
 		Expect(reports[0].Date).To(Equal("2026-07-04"))
 	})
 
+	It("parses a bilingual statement-date header", func() {
+		text := `Statement Date
+Tarikh Penyata
+
+16 JUL 26
+          15 JUL              PURCHASE AT MERCHANT ABC                                                                                45.00`
+
+		reports, err := provider.ParsePDFText(ctx, text)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(reports).To(HaveLen(1))
+		Expect(reports[0].Date).To(Equal("2026-07-15"))
+	})
+
 	It("parses multiple transactions", func() {
 		text := `Statement Date    16 JUL 2026
           04 JUL              PAYMENT RECEIVED                                                                500.00 CR

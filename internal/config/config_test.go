@@ -123,6 +123,25 @@ var _ = Describe("Loader", func() {
 			Expect(pc.ExcludeKeywords).To(BeEmpty())
 		})
 
+		It("does not leak session account mappings into the global config", func() {
+			loader := config.NewLoader()
+			Expect(loader.ApplyConfig([]byte(`{"providers":{"tng":{"account_mappings":{"A":"GLOBAL"}}}}`))).To(Succeed())
+			Expect(loader.ApplySessionConfig("sid-a", []byte(`{"providers":{"tng":{"account_mappings":{"B":"SESSION"}}}}`))).To(Succeed())
+
+			Expect(loader.SessionProviderConfig("sid-a", "tng").AccountMappings).
+				To(Equal(map[string]string{"A": "GLOBAL", "B": "SESSION"}))
+			Expect(loader.ProviderConfig("tng").AccountMappings).To(Equal(map[string]string{"A": "GLOBAL"}))
+		})
+
+		It("lets an existing session update when the store is full", func() {
+			loader := config.NewLoader()
+			loader.SessionLimit(1)
+			Expect(loader.ApplySessionConfig("sid-a", sessionBody)).To(Succeed())
+
+			Expect(loader.ApplySessionConfig("sid-a", []byte(`{"global":{"exclude_keywords":["Updated"]}}`))).To(Succeed())
+			Expect(loader.SessionProviderConfig("sid-a", "tng").ExcludeKeywords).To(ConsistOf("Updated"))
+		})
+
 		It("expires sessions lazily with no goroutine", func() {
 			loader := config.NewLoader()
 			loader.SetSessionTTL(-1 * time.Second)

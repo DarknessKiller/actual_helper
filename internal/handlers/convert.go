@@ -31,9 +31,16 @@ func NewConvertHandler(convertService *services.ConvertService) *ConvertHandler 
 }
 
 // maxUploadBytes caps the in-memory upload buffer. Uploads are never written to disk.
-const maxUploadBytes int64 = 32 << 20
+const maxUploadBytes int64 = 32 * 1024 * 1024
 
-const maxPasswordBytes = 4 << 10
+// maxUploadMiB is the same cap in whole MiB, for user-facing messages.
+const maxUploadMiB int64 = maxUploadBytes / (1024 * 1024)
+
+// maxMultipartOverhead covers boundaries, headers and the password field so
+// the total request body stays bounded too.
+const maxMultipartOverhead int64 = 1024 * 1024
+
+const maxPasswordBytes = 4 * 1024
 
 var (
 	errFileRequired = errors.New("file required")
@@ -48,13 +55,21 @@ type uploadedFile struct {
 
 // parseUpload reads a multipart request into memory, capped at limit bytes.
 // Unlike Request.FormFile it never spools parts to temp files.
-func parseUpload(r *http.Request, limit int64) (*uploadedFile, error) {
+func parseUpload(r *http.Request, limit int64) (upload *uploadedFile, err error) {
 	reader, err := r.MultipartReader()
 	if err != nil {
 		return nil, err
 	}
 
-	upload := &uploadedFile{}
+	upload = &uploadedFile{}
+	owned := upload
+	defer func() {
+		// On failure the caller gets nil and cannot wipe the bytes this
+		// function already read into memory.
+		if err != nil {
+			zero(owned.data)
+		}
+	}()
 	for {
 		part, err := reader.NextPart()
 		if errors.Is(err, io.EOF) {
@@ -69,9 +84,11 @@ func parseUpload(r *http.Request, limit int64) (*uploadedFile, error) {
 			upload.contentType = part.Header.Get("Content-Type")
 			data, err := io.ReadAll(io.LimitReader(part, limit+1))
 			if err != nil {
+				zero(data)
 				return nil, err
 			}
 			if int64(len(data)) > limit {
+				zero(data)
 				return nil, errFileTooLarge
 			}
 			zero(upload.data) // discard any earlier file part
@@ -96,16 +113,10 @@ func parseUpload(r *http.Request, limit int64) (*uploadedFile, error) {
 func (handler *ConvertHandler) Convert(c fuego.ContextWithBody[ConvertRequestBody]) (any, error) {
 	providerName := c.PathParam("provider")
 
+	c.Request().Body = http.MaxBytesReader(c.Response(), c.Request().Body, maxUploadBytes+maxMultipartOverhead)
 	upload, err := parseUpload(c.Request(), maxUploadBytes)
 	if err != nil {
-		if errors.Is(err, errFileTooLarge) {
-			return nil, fuego.HTTPError{
-				Status: http.StatusRequestEntityTooLarge,
-				Title:  "File too large",
-				Detail: fmt.Sprintf("file exceeds the %d MiB in-memory limit", maxUploadBytes>>20),
-			}
-		}
-		return nil, fuego.BadRequestError{Title: "File required", Detail: err.Error()}
+		return nil, uploadHTTPError(err)
 	}
 	defer zero(upload.data)
 
@@ -114,7 +125,7 @@ func (handler *ConvertHandler) Convert(c fuego.ContextWithBody[ConvertRequestBod
 	ctx := services.WithSessionID(c.Context(), sessionID(c.Request()))
 	csvBytes, err := handler.convertService.ConvertFile(ctx, providerName, upload.data, upload.contentType, upload.password)
 	if err != nil {
-		return nil, fuego.InternalServerError{Title: "Conversion failed", Detail: err.Error()}
+		return nil, convertHTTPError(err)
 	}
 	defer zero(csvBytes)
 
@@ -129,6 +140,35 @@ func (handler *ConvertHandler) Convert(c fuego.ContextWithBody[ConvertRequestBod
 
 	slog.Info("response sent", "provider", providerName, "bytes", len(csvBytes))
 	return nil, nil
+}
+
+// uploadHTTPError keeps transport mistakes at 4xx, including a body that
+// exceeds the total request cap before the file part limit is reached.
+func uploadHTTPError(err error) error {
+	var tooBig *http.MaxBytesError
+	if errors.Is(err, errFileTooLarge) || errors.As(err, &tooBig) {
+		return fuego.HTTPError{
+			Status: http.StatusRequestEntityTooLarge,
+			Title:  "File too large",
+			Detail: fmt.Sprintf("file exceeds the %d MiB in-memory limit", maxUploadMiB),
+		}
+	}
+	return fuego.BadRequestError{Title: "File required", Detail: err.Error()}
+}
+
+// convertHTTPError maps service-domain sentinels to client-facing statuses;
+// everything else is a server-side conversion failure.
+func convertHTTPError(err error) error {
+	switch {
+	case errors.Is(err, services.ErrProviderNotFound):
+		return fuego.NotFoundError{Title: "Provider not found", Detail: err.Error()}
+	case errors.Is(err, services.ErrUnsupportedContentType), errors.Is(err, services.ErrUnsupportedFormat):
+		return fuego.HTTPError{Status: http.StatusUnsupportedMediaType, Title: "Unsupported file type", Detail: err.Error()}
+	case errors.Is(err, services.ErrDecrypt):
+		return fuego.BadRequestError{Title: "Could not decrypt PDF", Detail: err.Error()}
+	default:
+		return fuego.InternalServerError{Title: "Conversion failed", Detail: err.Error()}
+	}
 }
 
 // zero clears b so statement data does not linger in freed heap pages.

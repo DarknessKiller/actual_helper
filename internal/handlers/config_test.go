@@ -6,9 +6,11 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"actual_helper/internal/config"
 	"actual_helper/internal/handlers"
+	"actual_helper/internal/ratelimit"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
@@ -34,6 +36,27 @@ var _ = Describe("ConfigHandler", func() {
 	BeforeEach(func() {
 		loader = config.NewLoader()
 		mux = newConfigServer(config.Env{}, loader)
+	})
+
+	It("rate limits /config when registered with the production wrapper", func() {
+		Expect(os.Unsetenv("RATE_LIMIT_RATE")).To(Succeed())
+		Expect(os.Unsetenv("RATE_LIMIT_BURST")).To(Succeed())
+
+		mux := http.NewServeMux()
+		handlers.RegisterConfigRoutes(mux, ratelimit.Middleware(handlers.NewConfigHandler(loader, config.Env{})))
+
+		for range 10 {
+			req := httptest.NewRequest(http.MethodGet, "/config", nil)
+			req.RemoteAddr = "203.0.113.9:4321"
+			mux.ServeHTTP(httptest.NewRecorder(), req)
+		}
+
+		req := httptest.NewRequest(http.MethodGet, "/config", nil)
+		req.RemoteAddr = "203.0.113.9:4321"
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, req)
+
+		Expect(w.Code).To(Equal(http.StatusTooManyRequests))
 	})
 
 	Describe("GET /config", func() {
@@ -103,6 +126,16 @@ var _ = Describe("ConfigHandler", func() {
 			mux.ServeHTTP(w, req)
 
 			Expect(w.Code).To(Equal(http.StatusBadRequest))
+			Expect(loader.SessionProviderConfig(w.Result().Cookies()[0].Value, "tng").ExcludeKeywords).To(BeEmpty())
+		})
+
+		It("returns 413 when the body exceeds the cap", func() {
+			req := httptest.NewRequest(http.MethodPost, "/config", strings.NewReader(strings.Repeat("a", 128*1024)))
+			req.Header.Set("Content-Type", "application/json")
+			w := httptest.NewRecorder()
+			mux.ServeHTTP(w, req)
+
+			Expect(w.Code).To(Equal(http.StatusRequestEntityTooLarge))
 			Expect(loader.SessionProviderConfig(w.Result().Cookies()[0].Value, "tng").ExcludeKeywords).To(BeEmpty())
 		})
 

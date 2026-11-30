@@ -49,7 +49,7 @@ func (p *UOBProvider) Name() string {
 }
 
 func (p *UOBProvider) ParseCSV(ctx context.Context, r io.Reader) ([]models.ActualBudgetReport, error) {
-	return nil, errors.New("not supported for uobcredit provider")
+	return nil, providers.UnsupportedFormat("uobcredit")
 }
 
 func (p *UOBProvider) ParsePDFText(ctx context.Context, text string) ([]models.ActualBudgetReport, error) {

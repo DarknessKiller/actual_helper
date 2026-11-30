@@ -102,10 +102,10 @@ func parseDebitLayout(lines []string, withdrawalCol, balanceCol int) ([]HLBRepor
 		trimmed := strings.TrimSpace(line)
 		if trimmed == "" {
 			blankCount++
-			// If we had a date and now hit 3+ blank lines, we're past the transaction section
+			// A page break can leave several blank lines mid-statement, so
+			// close the current transaction but keep parsing later pages.
 			if blankCount >= 3 && curDate != "" {
 				flush()
-				break
 			}
 			continue
 		}
@@ -248,10 +248,20 @@ func parseDebitColumnar(lines []string) ([]HLBReport, error) {
 				TransDate:   date,
 				Description: desc,
 				Amount:      amount,
-				IsCredit:    desc == "Deposit",
+				IsCredit:    isColumnarCredit(desc),
 			})
 		}
 	}
 
 	return reports, nil
+}
+
+// isColumnarCredit guesses the sign when the column layout is unavailable:
+// the columnar fallback cannot see which amount column a value came from.
+func isColumnarCredit(desc string) bool {
+	lower := strings.ToLower(desc)
+	if strings.Contains(lower, "credit card payment") {
+		return false
+	}
+	return strings.Contains(lower, "deposit") || strings.Contains(lower, "credit")
 }

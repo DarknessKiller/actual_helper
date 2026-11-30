@@ -143,7 +143,7 @@ Providers are statically compiled into the binary and **always active** (registe
 Endpoints:
 
 * `GET /config` — download the sample config file at `PROVIDER_CONFIG_PATH` (`application/json`); 404 when the path is empty or unreadable. The file is read on demand and **never auto-applied**.
-* `POST /config` — upload a user config JSON `{global, providers}`. Validated by unmarshalling into the config struct; invalid JSON or empty body → 400 (the session's stored rules stay untouched); session store full → 429 (`ErrTooManySessions`, cap 1024). On success the rules are stored under the caller's session id (cookie issued on first POST, HttpOnly+SameSite=Lax). No authentication: session rules can only change that session's conversions.
+* `POST /config` — upload a user config JSON `{global, providers}`. Validated by unmarshalling into the config struct; invalid JSON or empty body → 400 (the session's stored rules stay untouched); a **new** session id when the store is full → 429 (`ErrTooManySessions`, cap 1024); an existing session can always update. On success the rules are stored under the caller's session id (cookie issued on first POST, HttpOnly+SameSite=Lax). No authentication: session rules can only change that session's conversions.
 * `DELETE /config` — clears the caller's own session rules; a no-op without a valid cookie.
 
 On `/convert/{provider}` the handler stamps the session id into the request context (`services.WithSessionID`). `ConvertService.providerFor` looks up `SessionProviderConfig(sid, name)`: when empty → the shared registry singleton; when non-empty → a **fresh provider instance** built from the registered `bootstrap.ProviderFactory` carrying that session's merged rules, so the shared singleton stays pristine and concurrent users cannot leak rules into each other.
@@ -174,6 +174,9 @@ Providers use `matchCategory()` via `rule.Engine`. Case-insensitive, first match
 
 * `PROVIDER_CONFIG_PATH` — path to the sample config file served by `GET /config` (default empty → 404). Never auto-applied.
 * `LOG_LEVEL=debug` — enables debug logging
+* `RATE_LIMIT_RATE`, `RATE_LIMIT_BURST` — per-IP token bucket (defaults 10/min, burst 10)
+* `RATE_LIMIT_TRUST_PROXY=true` — trust `X-Forwarded-For` / `X-Real-IP`; set only when a
+  reverse proxy you control sits in front, otherwise clients can spoof their budget
 
 ---
 

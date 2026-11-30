@@ -76,7 +76,7 @@ Deskripsi Transaksi
 		reports, err := provider.ParsePDFText(ctx, text)
 		Expect(err).NotTo(HaveOccurred())
 		Expect(reports).To(HaveLen(1))
-		Expect(reports[0].Amount).To(Equal("-5200.00"))
+		Expect(reports[0].Amount).To(Equal("5200.00"))
 	})
 
 	It("extracts account name from text", func() {
@@ -150,7 +150,7 @@ Salary Deposit
 		Expect(err).NotTo(HaveOccurred())
 		Expect(reports).To(HaveLen(2))
 		Expect(reports[0].Amount).To(Equal("-500.00"))
-		Expect(reports[1].Amount).To(Equal("-5200.00"))
+		Expect(reports[1].Amount).To(Equal("5200.00"))
 	})
 
 	It("skips opening balance line", func() {
@@ -297,6 +297,42 @@ Deposit
 		Expect(reports[0].Amount).To(Equal("150.00"))
 	})
 
+	It("treats a CREDIT description as a credit in columnar layout", func() {
+		text := `A/C No / No Akaun
+: 12345678901
+Statement Period /
+: 01/06/26 - 30/06/26
+Tempoh Penyataan
+
+15-06-2026
+
+IBG CREDIT
+150.00`
+
+		reports, err := provider.ParsePDFText(ctx, text)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(reports).To(HaveLen(1))
+		Expect(reports[0].Amount).To(Equal("150.00"))
+	})
+
+	It("keeps a CREDIT CARD PAYMENT as a debit in columnar layout", func() {
+		text := `A/C No / No Akaun
+: 12345678901
+Statement Period /
+: 01/06/26 - 30/06/26
+Tempoh Penyataan
+
+15-06-2026
+
+CREDIT CARD PAYMENT
+150.00`
+
+		reports, err := provider.ParsePDFText(ctx, text)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(reports).To(HaveLen(1))
+		Expect(reports[0].Amount).To(Equal("-150.00"))
+	})
+
 	It("handles amounts with commas", func() {
 		text := `A/C No / No Akaun
 : 98765432101
@@ -393,6 +429,25 @@ Grocery Store
 		Expect(reports[2].Amount).To(Equal("-5.00"))
 		Expect(reports[3].Date).To(Equal("2026-07-01"))
 		Expect(reports[3].Amount).To(Equal("0.28"))
+	})
+
+	It("keeps parsing after a multi-page blank gap", func() {
+		text := `Date           Transaction Description                                                           Deposit                 Withdrawal                   Balance
+   Tarikh          Deskripsi Transaksi                                                             Simpanan                  Pengeluaran                   Baki
+
+                Balance from previous statement                                                                                                                      20.00
+ 26-06-2026     HLConnect DuitNow-previously Inst                                                                6,384.00
+                Fund transfer
+
+
+
+ 30-06-2026     Service Charge                                                                                                                5.00                   15.00`
+
+		reports, err := provider.ParsePDFText(ctx, text)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(reports).To(HaveLen(2))
+		Expect(reports[0].Amount).To(Equal("-6384.00"))
+		Expect(reports[1].Amount).To(Equal("-5.00"))
 	})
 
 	It("extracts account from layout format", func() {

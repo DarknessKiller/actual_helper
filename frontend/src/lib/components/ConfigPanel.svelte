@@ -5,7 +5,6 @@
   let status = $state("idle"); // idle | loading | success | error
   let message = $state("");
   let fileInput = $state(null);
-  let loaded = $state(false);
 
   async function handleDownload() {
     status = "loading";
@@ -33,7 +32,6 @@
     message = "";
     try {
       await uploadConfig(f);
-      loaded = true;
       status = "success";
       message = "Config loaded.";
       if (fileInput) fileInput.value = "";
@@ -48,7 +46,6 @@
     message = "";
     try {
       await unloadConfig();
-      loaded = false;
       status = "success";
       message = "Config cleared. Providers run with empty tuning.";
     } catch (err) {
@@ -90,7 +87,18 @@
   {/if}
 
   <div class="flex flex-wrap gap-2 mt-3">
-    <label class="btn-ghost-apple h-9 border border-[var(--ah-accent-border)]" class:opacity-50={status === "loading"}>
+    <label
+      class="btn-ghost-apple h-9 border border-[var(--ah-accent-border)]"
+      class:opacity-50={status === "loading"}
+      role="button"
+      tabindex="0"
+      onkeydown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          fileInput?.click();
+        }
+      }}
+    >
       Load JSON
       <input
         bind:this={fileInput}
@@ -104,13 +112,11 @@
     <button class="btn-ghost-apple h-9" onclick={handleDownload} disabled={status === "loading"}>
       Download Sample
     </button>
-    {#if loaded}
-      <button class="btn-ghost-apple h-9" data-danger onclick={handleUnload} disabled={status === "loading"}>
-        Unload
-      </button>
-    {:else}
-      <span class="btn-ghost-apple h-9 invisible">Unload</span>
-    {/if}
+    <!-- The session rules live server-side for 24 h; after a reload the UI
+         cannot know, so always offer Unload (DELETE is a no-op when empty). -->
+    <button class="btn-ghost-apple h-9" data-danger onclick={handleUnload} disabled={status === "loading"}>
+      Unload
+    </button>
     {#if status === "loading"}
       <span class="progress-apple w-16 self-center"><div style="width: 70%"></div></span>
     {:else}

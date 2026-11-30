@@ -2,12 +2,25 @@ package providers
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"sort"
 
 	"actual_helper/internal/models"
 	"actual_helper/internal/pdfutil"
 )
+
+// ErrUnsupportedFormat marks a provider that cannot parse the detected format,
+// so the service and handler layers can answer with a client error instead of
+// a 500.
+var ErrUnsupportedFormat = errors.New("unsupported file format")
+
+// UnsupportedFormat builds the sentinel-wrapped error every provider returns
+// from a parser it does not support.
+func UnsupportedFormat(providerName string) error {
+	return fmt.Errorf("not supported for %s provider: %w", providerName, ErrUnsupportedFormat)
+}
 
 type Provider interface {
 	Name() string
