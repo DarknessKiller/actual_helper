@@ -87,7 +87,18 @@
   {/if}
 
   <div class="flex flex-wrap gap-2 mt-3">
-    <label class="btn-ghost-apple h-9 border border-[var(--ah-accent-border)]" class:opacity-50={status === "loading"}>
+    <label
+      class="btn-ghost-apple h-9 border border-[var(--ah-accent-border)]"
+      class:opacity-50={status === "loading"}
+      role="button"
+      tabindex="0"
+      onkeydown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          fileInput?.click();
+        }
+      }}
+    >
       Load JSON
       <input
         bind:this={fileInput}

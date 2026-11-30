@@ -15,15 +15,22 @@ export function loadHistory(): Conversion[] {
     if (!raw) return []
     const parsed = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
+    const seen = new Set<string>()
     return parsed
-      .filter(
-        (entry: Conversion) =>
-          entry &&
-          typeof entry.id === 'string' &&
-          typeof entry.provider === 'string' &&
-          typeof entry.filename === 'string' &&
-          typeof entry.timestamp === 'string',
-      )
+      .filter((entry: Conversion) => {
+        if (
+          !entry ||
+          typeof entry.id !== 'string' ||
+          typeof entry.provider !== 'string' ||
+          typeof entry.filename !== 'string' ||
+          typeof entry.timestamp !== 'string' ||
+          seen.has(entry.id)
+        ) {
+          return false
+        }
+        seen.add(entry.id)
+        return true
+      })
       .slice(0, MAX_ENTRIES)
   } catch {
     return []
@@ -31,7 +38,11 @@ export function loadHistory(): Conversion[] {
 }
 
 export function saveHistory(conversions: Conversion[]): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(conversions))
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(conversions))
+  } catch {
+    // Storage can be blocked or full; history is best effort.
+  }
 }
 
 export function addConversion(conversion: Conversion): Conversion[] {
@@ -43,7 +54,11 @@ export function addConversion(conversion: Conversion): Conversion[] {
 }
 
 export function clearHistory(): void {
-  localStorage.removeItem(STORAGE_KEY)
+  try {
+    localStorage.removeItem(STORAGE_KEY)
+  } catch {
+    // ignore: nothing was stored if storage is unavailable
+  }
 }
 
 export type { Conversion }

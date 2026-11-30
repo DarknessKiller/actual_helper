@@ -53,10 +53,44 @@ Unused `useApiStore.ts` deleted.
   rule would move early-June transactions on a May statement into the previous year, which
   the existing GX fixtures forbid. The GX-local rule is kept and documented in code.
 
+## Second audit (same PR)
+
+A second read-only audit over the providers, server core and frontend found these
+pre-existing defects; they are fixed in the same branch.
+
+| # | Defect | Fix |
+|---|--------|-----|
+| 17 | A password sent with an unencrypted PDF made `api.Decrypt` fail, so a plain statement was rejected | `errors.Is(err, pdfcpu.ErrNotEncrypted)` is ignored; the file is parsed as-is |
+| 18 | `ledongthuc/pdf` panics on malformed input, and a panic in the digital worker goroutine killed the process | `recover()` in the worker converts the panic to an error |
+| 19 | An early-January transaction on a December GX statement got the statement year (one year too early) | `dateWithInferredYear` rolls forward January → next year when the statement month is December |
+| 20 | GX statement headers split by a tab or double space were not parsed | headers are whitespace-normalized before matching |
+| 21 | UOB bilingual header (`Statement Date` / `Tarikh Penyata` on separate lines) lost the statement year | regex allows up to 80 chars between the label and the date |
+| 22 | HLB columnar fallback always signed amounts as debits, so deposits/interest came out negative | `isColumnarCredit` treats `deposit`/`credit` descriptions as credits (the layout path still reads the real column) |
+| 23 | Rate limiter could not sit behind a reverse proxy: every client shared the proxy's bucket | opt-in `RATE_LIMIT_TRUST_PROXY` uses `X-Forwarded-For`/`X-Real-IP`; off by default because the header is spoofable |
+| 24 | The visitor map grew without bound under many source IPs | capped at 10 000 entries with arbitrary eviction |
+| 25 | `/config` uploads had a 1 MiB cap but the cap was not tied to the 1024-session memory bound | cap lowered to 64 KiB, sized to the session count |
+| 26 | `LOG_LEVEL=debug` was documented but never read | `main.go` installs a debug `slog` handler when the variable is `debug` |
+| 27 | Embedded frontend detection never fell back: `fs.Sub` cannot fail on an `embed.FS` | `fs.Stat(frontend.FS, "dist")` decides whether to embed or use the dev proxy |
+| 28 | Frontend showed a generic error and dropped the server's problem+json detail | `responseError` reads `detail`/`title` |
+| 29 | Upload dropzone handled clicks on the remove button, and the remove button was inside the file-input area | remove control moved out of the dropzone; keydown handler ignores child targets |
+| 30 | Password field had no label association; config file picker was mouse-only | `for`/`id` pair; `role="button"`, `tabindex`, Enter/Space on the picker |
+| 31 | History loaded unvalidated fields including timestamp | typed-field filter plus dedupe; storage writes wrapped in try/catch |
+| 32 | CI ignored frontend changes and had no frontend build job | path filters widened to `frontend/**`, `Dockerfile`, `.dockerignore`; `npm ci && npm run build` job added |
+
+Docker still runs as root. A non-root `USER` needs write access for the LiteParse
+models/runtime cache; left as a follow-up instead of guessing the paths. `.dockerignore`
+was added so `node_modules`, `dist`, `.gocache`, `.git` and `docs` stay out of the build
+context.
+
 ## Tests
 
 Regression tests were added for findings 1, 2, 3, 4, 5, 13, 14, 15, 16, including the
 total multipart cap (413), decrypt failure (400), the `%PDF-` magic sniff, and the invalid
 rate fallback. Finding 6 (buffer ownership) is covered by the `-race` run of `pdfutil`,
-`services` and `handlers`; its per-page logging is inspection-only. Frontend build was not run because `frontend/node_modules` is absent; OCR
-specs skip when `lit` is not installed.
+`services` and `handlers`; its per-page logging is inspection-only.
+
+Second-audit tests: an unencrypted PDF with a password (17), GX January rollover and a
+tab-separated header (19, 20), the UOB bilingual header (21), HLB `IBG CREDIT` sign (22),
+trusted-proxy keying (23), `RATE_LIMIT_*` fallbacks (13), and `/config` rate-limit wiring
+(7). Frontend build was not run because `frontend/node_modules` is absent, so the new CI
+frontend job is unverified locally; OCR specs skip when `lit` is not installed.

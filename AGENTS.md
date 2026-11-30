@@ -174,6 +174,9 @@ Providers use `matchCategory()` via `rule.Engine`. Case-insensitive, first match
 
 * `PROVIDER_CONFIG_PATH` — path to the sample config file served by `GET /config` (default empty → 404). Never auto-applied.
 * `LOG_LEVEL=debug` — enables debug logging
+* `RATE_LIMIT_RATE`, `RATE_LIMIT_BURST` — per-IP token bucket (defaults 10/min, burst 10)
+* `RATE_LIMIT_TRUST_PROXY=true` — trust `X-Forwarded-For` / `X-Real-IP`; set only when a
+  reverse proxy you control sits in front, otherwise clients can spoof their budget
 
 ---
 

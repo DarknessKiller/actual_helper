@@ -186,6 +186,22 @@ Interest earned
 		Expect(reports[1].Date).To(Equal("12 Jun 2026"))
 	})
 
+	It("infers the next year for a January date on a December statement", func() {
+		text := `December 2025
+Closing balance (RM)
+Baki penutup
+1 Jan
+9:00 AM
+Transfer In
++100.00
+5,101.50`
+
+		reports, err := gxbank.ParsePDFBlocks(text)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(reports).To(HaveLen(1))
+		Expect(reports[0].Date).To(Equal("1 Jan 2026"))
+	})
+
 	It("accepts a tab in the statement month header", func() {
 		text := "January\t2026\nClosing balance (RM)\n31 Dec\n11:59 PM\nInterest earned\n+1.00\n10,000.00"
 

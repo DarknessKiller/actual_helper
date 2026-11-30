@@ -43,6 +43,12 @@ var _ = Describe("ExtractText in memory", func() {
 		Expect(text).To(ContainSubstring("12345"))
 	})
 
+	It("ignores a password on an unencrypted PDF", func() {
+		text, err := ExtractText(ctx, copyOfFakePDF(), "typed-by-mistake", ExtractionMethodDigital)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(text).To(ContainSubstring("12345"))
+	})
+
 	It("writes nothing to disk in digital mode", func() {
 		tmp := tempDirAssertion()
 
@@ -98,6 +104,17 @@ var _ = Describe("ExtractText in memory", func() {
 
 		_, err := ExtractText(ctx, copyOfFakePDF(), "", ExtractionMethodOCR)
 		Expect(err).To(MatchError(ContainSubstring("lit parse")))
+	})
+
+	It("turns a parser panic into an error", func() {
+		// Point the page object's xref entry at the file header so the library
+		// panics while resolving it. Without the recover in the worker
+		// goroutine the whole process would die.
+		malformed := bytes.Replace(copyOfFakePDF(),
+			[]byte("0000000655 00000 n"), []byte("0000000009 00000 n"), 1)
+
+		_, err := ExtractText(ctx, malformed, "", ExtractionMethodDigital)
+		Expect(err).To(MatchError(ContainSubstring("pdf parser panic")))
 	})
 
 	It("wraps an expired OCR run without losing the deadline", func() {

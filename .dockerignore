@@ -1,0 +1,6 @@
+.git
+.github
+.gocache
+frontend/node_modules
+frontend/dist
+docs

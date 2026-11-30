@@ -1,7 +1,7 @@
 # Provider config: in-memory cache (evidence)
 
 v0.3.1 had no benchmarks. The per-request hot path
-(`services.reloadProvider` -> `config.Loader.ProviderConfig`) used to do
+(`services.providerFor` -> `config.Loader.SessionProviderConfig`) used to do
 `os.Stat` + `os.ReadFile` + `json.Unmarshal` on **every** `ConvertFile`
 request. The config-lifecycle work (`POST /config`) stores the user-supplied
 config in memory; `ProviderConfig` now reads memory under the existing mutex

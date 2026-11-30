@@ -9,7 +9,7 @@ A Go web server that converts bank and fintech transaction files into [Actual Bu
 - **Multi-provider architecture** — each financial institution gets its own provider package; easy to extend
 - **CSV & PDF support** — including password-protected PDFs via decryption
 - **Hot-reload configuration** — upload filters, categories, and account mappings via `POST /config` without restarting the server; takes effect on the next request
-- **Smart filtering** — `exclude_keywords` removes noise; `include_keywords` overrides exclusions to keep important rows
+- **Smart filtering** — `exclude_keywords` removes noise; a non-empty `include_keywords` acts as a whitelist, so only rows matching it are kept
 - **Auto-categorization** — case-insensitive keyword matching with global and per-provider category rules; first match wins
 - **Account name mapping** — maps provider-specific account names to Actual Budget account names
 - **Single output format** — clean CSV with standard Actual Budget columns
@@ -160,9 +160,12 @@ Converts a transaction file from the specified provider into Actual Budget CSV f
 
 | Status | Body |
 |---|---|
-| `400` | Missing file in request |
+| `400` | Missing file, unreadable request, or PDF password failure |
+| `404` | Unknown provider |
 | `413` | File exceeds the 32 MiB in-memory limit |
-| `500` | Unknown provider or processing error |
+| `415` | Unsupported file type |
+| `429` | Rate limit exceeded (`Retry-After` header) |
+| `500` | Processing error inside a known provider |
 
 ### GET /config
 
@@ -211,7 +214,7 @@ Providers run with empty tuning until a session posts config. `POST /config` sco
 | Field | Strategy |
 |---|---|
 | `exclude_keywords` | Union of global + provider-specific keywords |
-| `include_keywords` | Union — if any match, the row is kept even if an exclude keyword also matches |
+| `include_keywords` | Union; when non-empty it is a whitelist — rows matching none are skipped, and a matching row is kept even if an exclude keyword also matches |
 | `categories` | Global rules first, then provider-specific rules appended; first match wins |
 | `account_mappings` | Provider-specific only |
 

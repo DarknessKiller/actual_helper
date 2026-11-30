@@ -20,8 +20,9 @@ import (
 // cannot affect anyone else's. The rules are held in memory per session id on
 // the config.Loader and expire after the loader's session TTL.
 // maxConfigBytes caps the posted config JSON so one visitor cannot exhaust
-// memory; the ruleset itself is tiny.
-const maxConfigBytes int64 = 1024 * 1024
+// memory. The session store holds up to 1024 sessions, so this also bounds
+// total retained rules to ~64 MiB; a real ruleset is only a few KiB.
+const maxConfigBytes int64 = 64 * 1024
 
 type ConfigHandler struct {
 	loader *config.Loader

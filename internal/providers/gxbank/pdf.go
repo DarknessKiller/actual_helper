@@ -202,5 +202,10 @@ func dateWithInferredYear(dayMonth string, stmtMonth time.Month, stmtYear int) s
 	if parsed.Month() == time.December && stmtMonth == time.January {
 		stmtYear--
 	}
+	// The mirror case: an early-January transaction on a December statement
+	// belongs to the next year.
+	if parsed.Month() == time.January && stmtMonth == time.December {
+		stmtYear++
+	}
 	return dayMonth + " " + strconv.Itoa(stmtYear)
 }

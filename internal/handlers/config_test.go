@@ -130,7 +130,7 @@ var _ = Describe("ConfigHandler", func() {
 		})
 
 		It("returns 413 when the body exceeds the cap", func() {
-			req := httptest.NewRequest(http.MethodPost, "/config", strings.NewReader(strings.Repeat("a", 2*1024*1024)))
+			req := httptest.NewRequest(http.MethodPost, "/config", strings.NewReader(strings.Repeat("a", 128*1024)))
 			req.Header.Set("Content-Type", "application/json")
 			w := httptest.NewRecorder()
 			mux.ServeHTTP(w, req)

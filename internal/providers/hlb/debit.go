@@ -248,10 +248,20 @@ func parseDebitColumnar(lines []string) ([]HLBReport, error) {
 				TransDate:   date,
 				Description: desc,
 				Amount:      amount,
-				IsCredit:    desc == "Deposit",
+				IsCredit:    isColumnarCredit(desc),
 			})
 		}
 	}
 
 	return reports, nil
+}
+
+// isColumnarCredit guesses the sign when the column layout is unavailable:
+// the columnar fallback cannot see which amount column a value came from.
+func isColumnarCredit(desc string) bool {
+	lower := strings.ToLower(desc)
+	if strings.Contains(lower, "credit card payment") {
+		return false
+	}
+	return strings.Contains(lower, "deposit") || strings.Contains(lower, "credit")
 }

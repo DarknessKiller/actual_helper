@@ -14,7 +14,7 @@ import (
 
 var (
 	// Statement date: "Statement Date    16 JUL 26" or "Statement Date\nTarikh Penyata\n\n16 JUL 26"
-	statementDateRe = regexp.MustCompile(`Statement Date\s+(\d{2} \w{3} \d{2,4})`)
+	statementDateRe = regexp.MustCompile(`(?is)Statement Date\b.{0,80}?(\d{2} \w{3} \d{2,4})`)
 	// Transaction line (pdftotext -layout): "04 JUL    PAYMENT REC'D...    326.76 CR"
 	transactionLineRe = regexp.MustCompile(`^\s*(\d{2} \w{3})\s+(.+?)\s{2,}([\d,.]+)\s*(CR)?\s*$`)
 )

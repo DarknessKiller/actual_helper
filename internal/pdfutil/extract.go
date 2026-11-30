@@ -11,6 +11,7 @@ import (
 
 	"github.com/ledongthuc/pdf"
 	"github.com/pdfcpu/pdfcpu/pkg/api"
+	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
 )
 
@@ -37,12 +38,17 @@ func ExtractText(ctx context.Context, data []byte, password string, method Extra
 		var buf bytes.Buffer
 		conf := model.NewDefaultConfiguration()
 		conf.UserPW = password
-		if err := api.Decrypt(bytes.NewReader(data), &buf, conf); err != nil {
+		err := api.Decrypt(bytes.NewReader(data), &buf, conf)
+		switch {
+		case err == nil:
+			zero(data)
+			data = buf.Bytes()
+		case errors.Is(err, pdfcpu.ErrNotEncrypted):
+			// The user typed a password for an unencrypted file; ignore it.
+		default:
 			zero(data)
 			return "", errors.Join(ErrDecrypt, err)
 		}
-		zero(data)
-		data = buf.Bytes()
 	}
 
 	switch method {
@@ -84,8 +90,14 @@ func extractDigital(ctx context.Context, data []byte) (string, error) {
 	}
 	ch := make(chan result, 1)
 	go func() {
-		// This goroutine owns its copy; it wipes it when the read finishes.
-		defer zero(data)
+		// The library panics on malformed input; an unrecovered panic in this
+		// goroutine would kill the process, so convert it to an error.
+		defer func() {
+			zero(data)
+			if r := recover(); r != nil {
+				ch <- result{err: fmt.Errorf("pdf parser panic: %v", r)}
+			}
+		}()
 		reader, err := pdf.NewReader(bytes.NewReader(data), int64(len(data)))
 		if err != nil {
 			ch <- result{err: fmt.Errorf("open pdf: %w", err)}
