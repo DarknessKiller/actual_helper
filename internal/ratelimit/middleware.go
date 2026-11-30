@@ -2,6 +2,7 @@ package ratelimit
 
 import (
 	"log/slog"
+	"math"
 	"net"
 	"net/http"
 	"os"
@@ -25,10 +26,21 @@ type RateLimiter struct {
 }
 
 func New() *RateLimiter {
-	r := &RateLimiter{
-		visitors: make(map[string]*visitor),
-		rate:     rate.Limit(getEnvFloat("RATE_LIMIT_RATE", 10.0/60.0)),
-		burst:    getEnvInt("RATE_LIMIT_BURST", 10),
+	const (
+		defaultRate  = 10.0 / 60.0
+		defaultBurst = 10
+	)
+
+	r := &RateLimiter{visitors: make(map[string]*visitor)}
+	r.rate = rate.Limit(getEnvFloat("RATE_LIMIT_RATE", defaultRate))
+	if r.rate <= 0 || math.IsNaN(float64(r.rate)) {
+		slog.Warn("invalid RATE_LIMIT_RATE, using default", "value", r.rate, "default", defaultRate)
+		r.rate = rate.Limit(defaultRate)
+	}
+	r.burst = getEnvInt("RATE_LIMIT_BURST", defaultBurst)
+	if r.burst <= 0 {
+		slog.Warn("invalid RATE_LIMIT_BURST, using default", "value", r.burst, "default", defaultBurst)
+		r.burst = defaultBurst
 	}
 
 	go r.cleanup()

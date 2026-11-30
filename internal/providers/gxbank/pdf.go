@@ -3,7 +3,9 @@ package gxbank
 import (
 	"errors"
 	"regexp"
+	"strconv"
 	"strings"
+	"time"
 )
 
 var (
@@ -25,8 +27,8 @@ func ParsePDFBlocks(text string) ([]GXReport, error) {
 
 	body := text[idx+len(marker):]
 	lines := strings.Split(body, "\n")
-	year := ExtractStatementYear(text)
-	if year == "" {
+	stmtMonth, stmtYear, ok := extractStatementMonthYear(text)
+	if !ok {
 		return nil, errors.New("no statement year found in document header")
 	}
 
@@ -86,8 +88,8 @@ func ParsePDFBlocks(text string) ([]GXReport, error) {
 		if dateRe.MatchString(trimmed) {
 			flush()
 			fields := strings.Fields(trimmed)
-			if len(fields) == 2 && year != "" {
-				curDate = trimmed + " " + year
+			if len(fields) == 2 {
+				curDate = dateWithInferredYear(trimmed, stmtMonth, stmtYear)
 			} else {
 				curDate = trimmed
 			}
@@ -163,12 +165,42 @@ func ExtractAccountName(text string) string {
 }
 
 func ExtractStatementYear(text string) string {
-	lines := strings.Split(text, "\n")
-	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if m := monthYearRe.FindStringSubmatch(trimmed); m != nil {
-			return m[1]
+	_, year, ok := extractStatementMonthYear(text)
+	if !ok {
+		return ""
+	}
+	return strconv.Itoa(year)
+}
+
+func extractStatementMonthYear(text string) (time.Month, int, bool) {
+	for _, line := range strings.Split(text, "\n") {
+		trimmed := strings.Join(strings.Fields(line), " ")
+		if monthYearRe.MatchString(trimmed) {
+			parsed, err := time.Parse("January 2006", trimmed)
+			if err == nil {
+				return parsed.Month(), parsed.Year(), true
+			}
 		}
 	}
-	return ""
+	return 0, 0, false
+}
+
+// dateWithInferredYear fills the year a date line omits. Only a December
+// transaction on a January statement belongs to the previous year; every other
+// year-less date stays in the statement year. This deliberately differs from
+// dateutil.FormatDate, whose month>statement-month rule would move early-June
+// transactions on a May statement into the previous year.
+func dateWithInferredYear(dayMonth string, stmtMonth time.Month, stmtYear int) string {
+	dayMonth = strings.Join(strings.Fields(dayMonth), " ")
+	parsed, err := time.Parse("2 Jan", dayMonth)
+	if err != nil {
+		parsed, err = time.Parse("2 January", dayMonth)
+	}
+	if err != nil {
+		return dayMonth + " " + strconv.Itoa(stmtYear)
+	}
+	if parsed.Month() == time.December && stmtMonth == time.January {
+		stmtYear--
+	}
+	return dayMonth + " " + strconv.Itoa(stmtYear)
 }

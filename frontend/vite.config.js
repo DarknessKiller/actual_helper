@@ -22,6 +22,14 @@ export default defineConfig({
         target: 'http://localhost:8080',
         changeOrigin: true,
       },
+      '/config': {
+        target: 'http://localhost:8080',
+        changeOrigin: true,
+      },
+      '/version': {
+        target: 'http://localhost:8080',
+        changeOrigin: true,
+      },
     },
   },
 });

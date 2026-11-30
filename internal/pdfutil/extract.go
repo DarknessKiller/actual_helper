@@ -3,7 +3,9 @@ package pdfutil
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"os/exec"
 	"time"
 
@@ -11,6 +13,10 @@ import (
 	"github.com/pdfcpu/pdfcpu/pkg/api"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
 )
+
+// ErrDecrypt marks a password-protected PDF that could not be opened, so the
+// HTTP layer can answer 400 instead of 500.
+var ErrDecrypt = errors.New("pdf decryption failed")
 
 type ExtractionMethod string
 
@@ -32,21 +38,28 @@ func ExtractText(ctx context.Context, data []byte, password string, method Extra
 		conf := model.NewDefaultConfiguration()
 		conf.UserPW = password
 		if err := api.Decrypt(bytes.NewReader(data), &buf, conf); err != nil {
-			return "", fmt.Errorf("decrypt pdf: %w", err)
+			zero(data)
+			return "", errors.Join(ErrDecrypt, err)
 		}
 		zero(data)
 		data = buf.Bytes()
 	}
-	defer zero(data)
 
 	switch method {
 	case ExtractionMethodDigital:
-		return extractDigital(ctx, data)
+		// The worker outlives a timeout, so it gets its own copy: the caller
+		// may wipe the upload buffer the moment this returns.
+		workerData := append([]byte(nil), data...)
+		zero(data)
+		return extractDigital(ctx, workerData)
 	case ExtractionMethodPdftotext:
+		defer zero(data)
 		return extractWithPdftotext(ctx, data)
 	case ExtractionMethodOCR:
+		defer zero(data)
 		return extractWithOCR(ctx, data)
 	default:
+		zero(data)
 		return "", fmt.Errorf("unknown extraction method: %s", method)
 	}
 }
@@ -71,6 +84,8 @@ func extractDigital(ctx context.Context, data []byte) (string, error) {
 	}
 	ch := make(chan result, 1)
 	go func() {
+		// This goroutine owns its copy; it wipes it when the read finishes.
+		defer zero(data)
 		reader, err := pdf.NewReader(bytes.NewReader(data), int64(len(data)))
 		if err != nil {
 			ch <- result{err: fmt.Errorf("open pdf: %w", err)}
@@ -86,6 +101,7 @@ func extractDigital(ctx context.Context, data []byte) (string, error) {
 			page := reader.Page(i)
 			pageText, err := page.GetPlainText(nil)
 			if err != nil {
+				slog.Warn("page text extraction failed", "page", i, "error", err)
 				continue
 			}
 			text += pageText + "\n"

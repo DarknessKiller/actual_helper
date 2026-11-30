@@ -3,6 +3,7 @@ package services_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"strings"
 
@@ -52,6 +53,35 @@ var _ = Describe("ConvertService", func() {
 		It("returns error for unknown provider", func() {
 			_, err := svc.ConvertFile(ctx, "unknown", []byte(""), "", "")
 			Expect(err).To(MatchError(ContainSubstring(`provider "unknown" not found`)))
+			Expect(errors.Is(err, services.ErrProviderNotFound)).To(BeTrue())
+		})
+
+		It("treats application/octet-stream as CSV when the bytes are not a PDF", func() {
+			reg.Register(&mockProvider{
+				name:       "test",
+				csvReports: []models.ActualBudgetReport{{Account: "A", Date: "2026-01-01", Amount: "1.00"}},
+			})
+
+			_, err := svc.ConvertFile(ctx, "test", []byte("a,b,c"), "application/octet-stream", "")
+			Expect(err).NotTo(HaveOccurred())
+		})
+
+		It("sniffs a PDF sent as application/octet-stream", func() {
+			reg.Register(&mockProvider{
+				name:       "test",
+				csvReports: []models.ActualBudgetReport{{Account: "A", Date: "2026-01-01", Amount: "1.00"}},
+			})
+
+			_, err := svc.ConvertFile(ctx, "test", []byte("%PDF-1.4 not a real pdf"), "application/octet-stream", "")
+			Expect(err).To(HaveOccurred())
+			Expect(err).To(MatchError(ContainSubstring("pdf extraction")))
+		})
+
+		It("returns ErrUnsupportedContentType for an unknown type", func() {
+			reg.Register(&mockProvider{name: "test"})
+
+			_, err := svc.ConvertFile(ctx, "test", []byte("a,b,c"), "application/xml", "")
+			Expect(errors.Is(err, services.ErrUnsupportedContentType)).To(BeTrue())
 		})
 
 		It("parses CSV and returns CSV bytes", func() {

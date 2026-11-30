@@ -49,7 +49,7 @@ func (p *HLBProvider) Name() string {
 }
 
 func (p *HLBProvider) ParseCSV(ctx context.Context, r io.Reader) ([]models.ActualBudgetReport, error) {
-	return nil, errors.New("not supported for hlb provider")
+	return nil, providers.UnsupportedFormat("hlb")
 }
 
 func (p *HLBProvider) ParsePDFText(ctx context.Context, text string) ([]models.ActualBudgetReport, error) {

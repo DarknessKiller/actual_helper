@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"os"
 	"sync"
 	"time"
@@ -106,7 +107,7 @@ func (l *Loader) ApplySessionConfig(sid string, data []byte) error {
 
 	now := time.Now()
 	l.pruneSessionsLocked(now)
-	if len(l.sessions) >= l.maxSessions {
+	if _, exists := l.sessions[sid]; !exists && len(l.sessions) >= l.maxSessions {
 		return ErrTooManySessions
 	}
 	l.sessions[sid] = sessionEntry{rules: cfg, expires: now.Add(l.sessionTTL)}
@@ -143,15 +144,21 @@ func (l *Loader) SessionProviderConfig(sid string, name string) ProviderConfig {
 	merged.ExcludeKeywords = append(merged.ExcludeKeywords, session.ExcludeKeywords...)
 	merged.IncludeKeywords = append(merged.IncludeKeywords, session.IncludeKeywords...)
 	merged.Categories = append(merged.Categories, session.Categories...)
+	merged.AccountMappings = mergeAccountMappings(merged.AccountMappings, session.AccountMappings)
 
-	if merged.AccountMappings == nil {
-		merged.AccountMappings = session.AccountMappings
-	} else {
-		for account, target := range session.AccountMappings {
-			merged.AccountMappings[account] = target
-		}
+	return merged
+}
+
+// mergeAccountMappings always returns a fresh map: a session must never write
+// into the loader's shared global config, and the caller must not receive the
+// session entry's map by reference.
+func mergeAccountMappings(base, overrides map[string]string) map[string]string {
+	if len(base) == 0 && len(overrides) == 0 {
+		return nil
 	}
-
+	merged := make(map[string]string, len(base)+len(overrides))
+	maps.Copy(merged, base)
+	maps.Copy(merged, overrides)
 	return merged
 }
 

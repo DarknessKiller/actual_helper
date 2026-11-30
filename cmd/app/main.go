@@ -37,7 +37,7 @@ func main() {
 	handlers.RegisterConvertRoutes(server, handler)
 
 	configHandler := handlers.NewConfigHandler(loader, env)
-	handlers.RegisterConfigRoutes(server.Mux, configHandler)
+	handlers.RegisterConfigRoutes(server.Mux, ratelimit.Middleware(configHandler))
 
 	dist, err := fs.Sub(frontend.FS, "dist")
 	if err != nil {

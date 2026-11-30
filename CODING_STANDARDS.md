@@ -105,7 +105,8 @@ match; record what was searched in the handoff when a helper is added or changed
   background goroutine polls anything (`internal/config/config.go`).
 - Session rules reach a provider through `Reload()` before each request
   (`internal/services/convert.go:providerFor`), never by mutating the shared registry.
-- A full session store returns `config.ErrTooManySessions` and the handler answers 429.
+- A full session store rejects only a *new* session id with `config.ErrTooManySessions`; the
+  handler answers 429. An existing session can always update its rules.
 
 ## Tests
 

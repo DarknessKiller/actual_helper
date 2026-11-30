@@ -185,6 +185,30 @@ Interest earned
 		Expect(reports[0].Date).To(Equal("11 Jun 2026"))
 		Expect(reports[1].Date).To(Equal("12 Jun 2026"))
 	})
+
+	It("accepts a tab in the statement month header", func() {
+		text := "January\t2026\nClosing balance (RM)\n31 Dec\n11:59 PM\nInterest earned\n+1.00\n10,000.00"
+
+		reports, err := gxbank.ParsePDFBlocks(text)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(reports).To(HaveLen(1))
+		Expect(reports[0].Date).To(Equal("31 Dec 2025"))
+	})
+
+	It("infers the previous year for a December date on a January statement", func() {
+		text := `January 2026
+Closing balance (RM)
+Baki penutup
+31 Dec
+11:59 PM
+Interest earned
++1.00
+10,000.00`
+		reports, err := gxbank.ParsePDFBlocks(text)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(reports).To(HaveLen(1))
+		Expect(reports[0].Date).To(Equal("31 Dec 2025"))
+	})
 })
 
 var _ = Describe("ExtractAccountName", func() {

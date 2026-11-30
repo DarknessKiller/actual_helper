@@ -21,7 +21,7 @@ export async function downloadConfig(): Promise<Blob> {
   return res.blob()
 }
 
-export async function uploadConfig(file: File): Promise<string[]> {
+export async function uploadConfig(file: File): Promise<void> {
   const res = await fetch('/config', {
     method: 'POST',
     body: file,
@@ -30,8 +30,6 @@ export async function uploadConfig(file: File): Promise<string[]> {
   if (!res.ok) {
     throw new Error(await res.text().catch(() => 'Invalid config'))
   }
-  const data = await res.json()
-  return (data.applied ?? []) as string[]
 }
 
 export async function unloadConfig(): Promise<boolean> {

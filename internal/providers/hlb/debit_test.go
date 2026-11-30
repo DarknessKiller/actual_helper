@@ -395,6 +395,25 @@ Grocery Store
 		Expect(reports[3].Amount).To(Equal("0.28"))
 	})
 
+	It("keeps parsing after a multi-page blank gap", func() {
+		text := `Date           Transaction Description                                                           Deposit                 Withdrawal                   Balance
+   Tarikh          Deskripsi Transaksi                                                             Simpanan                  Pengeluaran                   Baki
+
+                Balance from previous statement                                                                                                                      20.00
+ 26-06-2026     HLConnect DuitNow-previously Inst                                                                6,384.00
+                Fund transfer
+
+
+
+ 30-06-2026     Service Charge                                                                                                                5.00                   15.00`
+
+		reports, err := provider.ParsePDFText(ctx, text)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(reports).To(HaveLen(2))
+		Expect(reports[0].Amount).To(Equal("-6384.00"))
+		Expect(reports[1].Amount).To(Equal("-5.00"))
+	})
+
 	It("extracts account from layout format", func() {
 		text := `A/C No / No Akaun      : 31200037164         MYR
 Date           Transaction Description                                                           Deposit                 Withdrawal                   Balance

@@ -78,10 +78,12 @@
 
       <div class="flex flex-col gap-5 min-w-0 md:col-span-3">
         {#if lastConversion}
-          <ResultPanel
-            filename={lastConversion.filename}
-            provider={lastConversion.provider}
-          />
+          {#key lastConversion.id}
+            <ResultPanel
+              filename={lastConversion.filename}
+              provider={lastConversion.provider}
+            />
+          {/key}
         {/if}
 
         {#if conversions.length > 0}

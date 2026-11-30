@@ -19,6 +19,10 @@ import (
 // authentication is needed: a visitor can tune their own conversions but
 // cannot affect anyone else's. The rules are held in memory per session id on
 // the config.Loader and expire after the loader's session TTL.
+// maxConfigBytes caps the posted config JSON so one visitor cannot exhaust
+// memory; the ruleset itself is tiny.
+const maxConfigBytes int64 = 1024 * 1024
+
 type ConfigHandler struct {
 	loader *config.Loader
 	env    config.Env
@@ -65,12 +69,22 @@ func (handler *ConfigHandler) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	r.Body = http.MaxBytesReader(w, r.Body, maxConfigBytes)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
+		zero(body)
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			slog.Warn("config body too large", "limit_bytes", maxConfigBytes)
+			http.Error(w, "config too large", http.StatusRequestEntityTooLarge)
+			return
+		}
 		slog.Warn("read config body failed", "error", err)
 		http.Error(w, "invalid config", http.StatusBadRequest)
 		return
 	}
+	// Account mappings can hold account numbers; wipe the raw JSON after use.
+	defer zero(body)
 
 	if err := handler.loader.ApplySessionConfig(sid, body); err != nil {
 		if errors.Is(err, config.ErrTooManySessions) {
@@ -100,6 +114,8 @@ func (handler *ConfigHandler) unload(w http.ResponseWriter, r *http.Request) {
 }
 
 // RegisterConfigRoutes wires the config lifecycle endpoints on the given mux.
-func RegisterConfigRoutes(mux *http.ServeMux, handler *ConfigHandler) {
-	mux.HandleFunc("/config", handler.ServeHTTP)
+// It takes an http.Handler so the caller can wrap /config in the rate limiter;
+// a route registered directly on the mux bypasses fuego's middleware.
+func RegisterConfigRoutes(mux *http.ServeMux, handler http.Handler) {
+	mux.Handle("/config", handler)
 }

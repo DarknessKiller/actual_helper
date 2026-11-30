@@ -80,6 +80,42 @@ var _ = Describe("RateLimiter", func() {
 		Expect(w.Header().Get("X-RateLimit-Remaining")).To(Equal("0"))
 	})
 
+	It("falls back to the default burst when the env value is invalid", func() {
+		Expect(os.Setenv("RATE_LIMIT_BURST", "0")).To(Succeed())
+		DeferCleanup(os.Unsetenv, "RATE_LIMIT_BURST")
+
+		h := ratelimit.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusOK)
+		}))
+
+		req := httptest.NewRequest("GET", "/", nil)
+		req.RemoteAddr = "192.168.1.7:12345"
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+
+		Expect(w.Code).To(Equal(http.StatusOK))
+		Expect(w.Header().Get("X-RateLimit-Limit")).To(Equal("10"))
+	})
+
+	It("falls back to the default rate when the env value is invalid", func() {
+		for _, value := range []string{"0", "NaN"} {
+			Expect(os.Setenv("RATE_LIMIT_RATE", value)).To(Succeed())
+			DeferCleanup(os.Unsetenv, "RATE_LIMIT_RATE")
+
+			h := ratelimit.Middleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusOK)
+			}))
+
+			req := httptest.NewRequest("GET", "/", nil)
+			req.RemoteAddr = "192.168.1.8:12345"
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, req)
+
+			Expect(w.Code).To(Equal(http.StatusOK))
+			Expect(w.Header().Get("X-RateLimit-Limit")).To(Equal("10"))
+		}
+	})
+
 	It("returns X-RateLimit-Limit and X-RateLimit-Remaining on success", func() {
 		req := httptest.NewRequest("GET", "/", nil)
 		req.RemoteAddr = "192.168.1.6:12345"
