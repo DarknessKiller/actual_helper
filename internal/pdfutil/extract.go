@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os/exec"
+	"strings"
 	"time"
 
 	"github.com/ledongthuc/pdf"
@@ -104,8 +105,8 @@ func extractDigital(ctx context.Context, data []byte) (string, error) {
 			return
 		}
 
-		var text string
-		for i := 1; i <= reader.NumPage(); i++ {
+		var text strings.Builder
+		for i, n := 1, reader.NumPage(); i <= n; i++ {
 			if ctx.Err() != nil {
 				ch <- result{err: ctx.Err()}
 				return
@@ -116,9 +117,10 @@ func extractDigital(ctx context.Context, data []byte) (string, error) {
 				slog.Warn("page text extraction failed", "page", i, "error", err)
 				continue
 			}
-			text += pageText + "\n"
+			text.WriteString(pageText)
+			text.WriteByte('\n')
 		}
-		ch <- result{text: text}
+		ch <- result{text: text.String()}
 	}()
 
 	select {
